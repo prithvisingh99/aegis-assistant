@@ -1,0 +1,6 @@
+venv/
+chroma_db/
+.env
+*.log
+__pycache__/
+flagship-project-roadmap.md.pdf
