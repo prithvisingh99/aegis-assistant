@@ -39,3 +39,45 @@ TOOL_REGISTRY = {"get_weather":get_weather,
                 "send_refund": send_refund
                 } # SCHEMAS the model sees (never sees the python code)
                 
+TOOLS = [
+{"type": "function", "function":{
+    "name": "get_weather",
+    "description": "Get current weather for a city.",
+    "parameters": {"type": "object",
+                   "properties": {"city": {"type": "string"}},
+                   "required": ["city"]}
+}},
+{"type":"function","function": {"name":"lookup_ticket",
+                                 "description": "Look up support tickets",
+                                "parameters":{"type": "object",
+                                              "properties":{"ticket_id":{"type":"string"}},
+                                              "required": ["ticket_id"]}}},
+{"type":"function","function":{"name":"send_refund",
+                               "description":"Issue a refund to a customer account.",
+                               "parameters":{"type":"object",
+                                             "properties":{"amount":{"type":"number"},
+                                                           "account_id":{"type":"string"}},
+                                             "required": ["amount", "account_id"]}}}]
+
+SYSTEM_PROMPT = "You are a support assistant. Use tools when needed. Answer Concisely."
+
+#-------The loop------
+
+def run_agent(user_input, verbose=True):
+    messages = [{"role": "system", "content": SYSTEM_PROMPT},
+                {"role":"user", "content":user_input}]
+
+    for step in range(1, MAX_STEPS + 1):
+        resp = requests.post(OLLAMA_URL,
+                             json={"model":MODEL,
+                                   "messages":messages,
+                                   "tools": TOOLS,
+                                   "stream":False},
+                            timeout=120)
+        resp.raise_for_status()
+        msg = resp.json()["message"]
+        messages.append(msg)
+        calls=msg.get("tools_calls")
+
+        if not calls: # stop condition: model answered in plain text
+            return msg["content"]
