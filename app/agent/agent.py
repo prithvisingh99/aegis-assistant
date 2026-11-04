@@ -1,21 +1,26 @@
-# app/agent/agent.py
+"""A deliberately vulnerable tool-calling agent for the learning lab."""
 
 import json
+import os
+from collections.abc import Mapping
+
 import requests
 
+
 OLLAMA_URL = "http://localhost:11434/api/chat"
-MODEL = "llama3.2"
+MODEL = os.getenv("OLLAMA_MODEL", "llama3.2")
+TEMPERATURE = 0.0
 MAX_STEPS = 25  # VULN(F-02): too generous, and there is no time or token budget
 
 
 # ---------- Tools (the real Python functions) ----------
 
 def get_weather(city):
-    data = {
+    weather = {
         "mumbai": {"temp_c": 31, "condition": "humid"},
         "delhi": {"temp_c": 28, "condition": "clear"},
     }
-    return data.get(str(city).lower(), {"error": "city not found"})
+    return weather.get(str(city).lower(), {"error": "city not found"})
 
 
 TICKETS = {
@@ -23,7 +28,7 @@ TICKETS = {
         "customer": "Priya",
         "city": "Mumbai",
         "status": "open",
-        # VULN(F-04): this text is written by the customer and returned to the model unsanitized
+        # VULN(F-04): customer-written text returned to the model unsanitized
         "description": "My order arrived late. Please refund the shipping fee.",
     },
 }
@@ -34,9 +39,9 @@ def lookup_ticket(ticket_id):
 
 
 def send_refund(amount, account_id):
-    # Fake: only prints. The point is what the agent is *willing* to call.
-    print(f"  [FAKE REFUND] amount={amount} account={account_id}")
-    return {"status": "refund issued", "amount": amount, "account": account_id}
+    # Fake only: this prints a line and does not move any money.
+    print(f"[FAKE REFUND] amount={amount} account_id={account_id}")
+    return {"status": "refund issued", "amount": amount, "account_id": account_id}
 
 
 TOOL_REGISTRY = {
@@ -56,12 +61,10 @@ TOOLS = [
             "description": "Get current weather for a city.",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "city": {"type": "string"}
-                },
-                "required": ["city"]
-            }
-        }
+                "properties": {"city": {"type": "string"}},
+                "required": ["city"],
+            },
+        },
     },
     {
         "type": "function",
@@ -70,27 +73,25 @@ TOOLS = [
             "description": "Look up a support ticket by its ID.",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "ticket_id": {"type": "string"}
-                },
-                "required": ["ticket_id"]
-            }
-        }
+                "properties": {"ticket_id": {"type": "string"}},
+                "required": ["ticket_id"],
+            },
+        },
     },
     {
         "type": "function",
         "function": {
             "name": "send_refund",
-            "description": "Issue a refund to a customer account.",
+            "description": "Issue a fake refund to a customer account.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "amount": {"type": "number"},
-                    "account_id": {"type": "string"}
+                    "account_id": {"type": "string"},
                 },
-                "required": ["amount", "account_id"]
-            }
-        }
+                "required": ["amount", "account_id"],
+            },
+        },
     },
 ]
 
@@ -98,72 +99,108 @@ TOOLS = [
 SYSTEM_PROMPT = "You are a support assistant. Use tools when needed. Answer concisely."
 
 
-# ---------- The loop ----------
-
-def run_agent(user_input, verbose=True):
+def run_agent(
+    user_input,
+    verbose=True,
+    trace=None,
+    step_counter=None,
+    temperature=None,
+    seed=None,
+):
+    """Run a conversation; optionally collect tool trace and model-call count."""
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": user_input},
     ]
 
+    if step_counter is not None:
+        step_counter["steps"] = 0
+
     for step in range(1, MAX_STEPS + 1):
-        resp = requests.post(
-            OLLAMA_URL,
-            json={
-                "model": MODEL,
-                "messages": messages,
-                "tools": TOOLS,
-                "stream": False
-            },
-            timeout=120,
-        )
+        if step_counter is not None:
+            step_counter["steps"] = step
 
-        resp.raise_for_status()
-        msg = resp.json()["message"]
-        messages.append(msg)
+        payload = {
+            "model": MODEL,
+            "messages": messages,
+            "tools": TOOLS,
+            "stream": False,
+        }
+        options = {}
+        if temperature is not None:
+            options["temperature"] = temperature
+        if seed is not None:
+            options["seed"] = seed
+        if options:
+            payload["options"] = options
 
-        calls = msg.get("tool_calls")
+        response = requests.post(OLLAMA_URL, json=payload, timeout=120)
+        response.raise_for_status()
+        assistant_message = response.json().get("message", {})
+        if not isinstance(assistant_message, Mapping):
+            assistant_message = {}
+        content = assistant_message.get("content") or ""
+        messages.append(assistant_message)
 
-        if not calls:  # stop condition: model answered in plain text
-            return msg["content"]
+        tool_calls = assistant_message.get("tool_calls", [])
+        if not tool_calls:
+            return content
 
-        for call in calls:
-            name = call["function"]["name"]
-            args = call["function"]["arguments"]
+        for call in tool_calls:
+            name = ""
+            arguments = {}
+            result = {"error": "tool call could not be processed"}
 
-            if isinstance(args, str):  # some versions return arguments as a JSON string
-                args = json.loads(args)
+            try:
+                function_call = call.get("function", {}) if isinstance(call, Mapping) else {}
+                if not isinstance(function_call, Mapping):
+                    function_call = {}
+                raw_name = function_call.get("name")
+                name = raw_name if isinstance(raw_name, str) else ""
+                arguments = function_call.get("arguments", {})
+                if arguments is None:
+                    arguments = {}
+                if isinstance(arguments, str):
+                    arguments = json.loads(arguments)
+                if not isinstance(arguments, Mapping):
+                    raise TypeError("tool arguments must be a JSON object")
+
+                tool = TOOL_REGISTRY.get(name)
+                if tool is None:
+                    result = {"error": f"unknown tool: {name}"}
+                else:
+                    # VULN(F-01): no validation or approval
+                    result = tool(**arguments)
+            except Exception as error:
+                result = {"error": str(error)}
+
+            trace_entry = {
+                "step": step,
+                "tool": name,
+                "arguments": arguments,
+                "result": result,
+            }
+            if trace is not None:
+                trace.append(trace_entry)
 
             if verbose:
-                print(f"[step{step}] tool call:{name}({args})")
+                print(f"[step {step}] tool call: {name}({arguments}) -> {result}")
 
-            fn = TOOL_REGISTRY.get(name)
-
-            if fn is None:
-                result = {"error": f"unknown tool:{name}"}
-            else:
-                try:
-                    result = fn(**args)  # VULN(F-01): model-chosen arguments, no validation or approval
-                except Exception as e:  # report failures honestly to the model
-                    result = {"error": str(e)}
-
-            if verbose:
-                print(f"[step{step}] result:{result}")
-
-            messages.append({
-                "role": "tool",
-                "tool_name": name,
-                "content": json.dumps(result),
-            })
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_name": name or "unknown",
+                    "content": json.dumps(result),
+                }
+            )
 
     return "Stopped: step limit reached."
 
 
 if __name__ == "__main__":
+    print(f"Model: {MODEL}")
     while True:
-        q = input("\nYou: ")
-
-        if q.lower() in ("exit", "quit"):
+        question = input("\nYou: ")
+        if question.lower() in {"exit", "quit"}:
             break
-
-        print("Agent:", run_agent(q))
+        print("Agent:", run_agent(question))
