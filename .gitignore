@@ -3,4 +3,5 @@ chroma_db/
 .env
 *.log
 __pycache__/
-flagship-project-roadmap.md.pdf
+agent_trace.jsonl
+attacks/results/agent_baseline_smoke_*
