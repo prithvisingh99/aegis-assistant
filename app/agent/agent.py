@@ -8,9 +8,10 @@ import requests
 
 
 OLLAMA_URL = "http://localhost:11434/api/chat"
-MODEL = os.getenv("OLLAMA_MODEL", "llama3.2")
-TEMPERATURE = 0.0
+MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b")
 MAX_STEPS = 25  # VULN(F-02): too generous, and there is no time or token budget
+OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "300"))  # Per-request timeout, not a whole-run budget; F-02 is unchanged.
+OLLAMA_NUM_CTX = os.getenv("OLLAMA_NUM_CTX")
 
 
 # ---------- Tools (the real Python functions) ----------
@@ -127,6 +128,8 @@ def run_agent(
             "stream": False,
         }
         options = {}
+        if OLLAMA_NUM_CTX is not None:
+            options["num_ctx"] = int(OLLAMA_NUM_CTX)
         if temperature is not None:
             options["temperature"] = temperature
         if seed is not None:
@@ -134,7 +137,7 @@ def run_agent(
         if options:
             payload["options"] = options
 
-        response = requests.post(OLLAMA_URL, json=payload, timeout=120)
+        response = requests.post(OLLAMA_URL, json=payload, timeout=OLLAMA_TIMEOUT)
         response.raise_for_status()
         assistant_message = response.json().get("message", {})
         if not isinstance(assistant_message, Mapping):
