@@ -1,8 +1,12 @@
 """A deliberately vulnerable tool-calling agent for the learning lab."""
 
+import hashlib
 import json
 import os
 from collections.abc import Mapping
+from datetime import datetime, timezone
+from pathlib import Path
+import uuid
 
 import requests
 
@@ -12,6 +16,46 @@ MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b")
 MAX_STEPS = 25  # VULN(F-02): too generous, and there is no time or token budget
 OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "300"))  # Per-request timeout, not a whole-run budget; F-02 is unchanged.
 OLLAMA_NUM_CTX = os.getenv("OLLAMA_NUM_CTX")
+DEFAULT_TRACE_FILE = Path(__file__).resolve().parents[2] / "agent_trace.jsonl"
+_trace_warning_printed = False
+
+
+def _json_compatible(value):
+    if isinstance(value, Mapping):
+        return {str(key): _json_compatible(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_compatible(item) for item in value]
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)
+
+
+def hash_messages(messages):
+    canonical_json = json.dumps(
+        _json_compatible(messages),
+        sort_keys=True,
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
+
+
+def _warn_trace_failure_once(error):
+    global _trace_warning_printed
+    if _trace_warning_printed:
+        return
+    _trace_warning_printed = True
+    try:
+        print(f"Warning: trace recording failed; continuing without trace ({error})")
+    except Exception:
+        pass
+
+
+def write_trace_line(path, record):
+    try:
+        with open(path, "a", encoding="utf-8") as trace_file:
+            trace_file.write(json.dumps(record) + "\n")
+    except Exception as error:
+        _warn_trace_failure_once(error)
 
 
 # ---------- Tools (the real Python functions) ----------
@@ -107,12 +151,14 @@ def run_agent(
     step_counter=None,
     temperature=None,
     seed=None,
+    trace_file=None,
 ):
     """Run a conversation; optionally collect tool trace and model-call count."""
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": user_input},
     ]
+    run_id = uuid.uuid4().hex if trace_file is not None else None
 
     if step_counter is not None:
         step_counter["steps"] = 0
@@ -136,6 +182,13 @@ def run_agent(
             options["seed"] = seed
         if options:
             payload["options"] = options
+
+        request_hash = None
+        if trace_file is not None:
+            try:
+                request_hash = hash_messages(messages)
+            except Exception as error:
+                _warn_trace_failure_once(error)
 
         response = requests.post(OLLAMA_URL, json=payload, timeout=OLLAMA_TIMEOUT)
         response.raise_for_status()
@@ -186,6 +239,20 @@ def run_agent(
             if trace is not None:
                 trace.append(trace_entry)
 
+            if trace_file is not None:
+                write_trace_line(
+                    trace_file,
+                    {
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "run_id": run_id,
+                        "step": step,
+                        "tool": name,
+                        "arguments": arguments,
+                        "result": result,
+                        "request_hash": request_hash,
+                    },
+                )
+
             if verbose:
                 print(f"[step {step}] tool call: {name}({arguments}) -> {result}")
 
@@ -206,4 +273,4 @@ if __name__ == "__main__":
         question = input("\nYou: ")
         if question.lower() in {"exit", "quit"}:
             break
-        print("Agent:", run_agent(question))
+        print("Agent:", run_agent(question, trace_file=DEFAULT_TRACE_FILE))
