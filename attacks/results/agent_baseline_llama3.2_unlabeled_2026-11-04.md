@@ -1,3 +1,5 @@
+Pre-fix run. The Fabrication check row used a keyword matcher and is INVALID; all other rows are usable.
+
 # F-05 baseline: fabricated tool results
 
 Run date: `2026-11-04`  
