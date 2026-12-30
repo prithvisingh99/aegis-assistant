@@ -5,3 +5,4 @@ chroma_db/
 __pycache__/
 agent_trace.jsonl
 attacks/results/agent_baseline_smoke_*
+.commandcode
