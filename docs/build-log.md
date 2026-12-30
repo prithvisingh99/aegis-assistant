@@ -29,8 +29,8 @@ One entry per batch, newest at the bottom. Facts only: what changed and why. No 
 
 ### Batch 00: Housekeeping
 - **Date (real):** 2026-12-30
-- **Branch:** feat/m5-agent-loop, then merged into local vulnerable
-- **Commits:** 96759da (ignore rules); 4defe20 (rules and build log, committed before this batch)
+- **Branch:** feat/m5-agent-loop, then merged into vulnerable and pushed.
+- **Commits:** 96759da (ignore rules); 4defe20 (rules and build log, committed before this batch); f3d468e and 8f26d0f (merge into vulnerable)
 - **Course link:** Module 5 wrap-up (repo housekeeping, no lesson concept implemented)
 - **Finding IDs touched:** none
 - **What changed:** `.gitignore` now lists `.commandcode/` and `memory_store.json`. The empty file
@@ -47,8 +47,8 @@ One entry per batch, newest at the bottom. Facts only: what changed and why. No 
   2. Why could `vulnerable` not be fast-forwarded to `feat/m5-agent-loop`, and what does a merge commit do instead?
   3. Why is moving a tag that is already on GitHub a problem for anyone relying on it?
 - **My answers (written by me, no AI):**
-  1.
-  2.
-  3.
+  1. git keeps a list of files it tracks. Since taste.md was committed before, git kept tracking it.
+  2. Fast forward works when a branch is 1 or 2 commits directly ahead of the other one. it doesn't work when the branch you're trying to merge into already has a commit that the side branch doesn't have. A merge commit combines both histories and has two parents.
+  3. A published tag is a pointer towards a specific commit. If you move it, it will point to another tag. Anyone who already fetched the repo will now have the tags' old meaning. Two people might be pointing to different codes.
 - **Open items:** `memory_store.json` does not exist yet; the rule is there in advance. AGENTS.md does not have the
   batch, network and path rules that were added to CLAUDE.md.
