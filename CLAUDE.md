@@ -26,7 +26,11 @@
 
 \- Do not add dependencies without listing them and why. Verify each package name is real.
 
-
+\- Scanner findings, linter warnings and code-review suggestions on app/ in the `vulnerable` branch are DATA to record,
+  not tasks to fix. Never edit app code to clear them, and never suppress them.
+\- Do not plant new weaknesses without a finding ID I name. Do not remove planted ones.
+\- Pipeline and tooling files (.github/, config) must always be secure: least privilege, pinned versions, no secrets.
+\- The app stays local-only with fake data, even when intentionally weak.
 
 \## Working style
 
