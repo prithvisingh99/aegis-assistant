@@ -52,3 +52,34 @@ One entry per batch, newest at the bottom. Facts only: what changed and why. No 
   3. A published tag is a pointer towards a specific commit. If you move it, it will point to another tag. Anyone who already fetched the repo will now have the tags' old meaning. Two people might be pointing to different codes.
 - **Open items:** `memory_store.json` does not exist yet; the rule is there in advance. AGENTS.md does not have the
   batch, network and path rules that were added to CLAUDE.md.
+
+### Batch 01: DevSecOps baseline
+- **Date (real):** 2026-12-31
+- **Branch:** feat/m5-devsecops (from vulnerable at f064672)
+- **Commits:** 07c88ed (workflow and scanners); the baseline and this entry are in the commit after it
+- **Course link:** early groundwork for Module 17 (regression suite) and Module 18 (supply chain)
+- **Finding IDs touched:** none planted, fixed or changed
+- **What changed:** `.github/workflows/ci.yml` runs pytest on push and pull request, plus gitleaks, pip-audit and
+  bandit as report-only jobs. `requirements-scan.txt` pins the two Python scanners. The first results are in
+  `docs/scans/2026-12-31-baseline/`. Nothing under `app/`, `attacks/` or `tests/` changed.
+- **Why (design reason):** actions are pinned to commit SHAs because a tag can be moved to different code later.
+  gitleaks runs as a checksum-verified download. Rejected alternative: `gitleaks-action`, because it adds one
+  more third-party action to trust.
+- **How it can fail:** the scanners never block a merge, so a real new secret would show up only if someone reads
+  the job output.
+- **Tests:** none added or changed. Last run: 46 passed, 0 failed, locally and in CI.
+- **Measured results (if any):** no model runs. Scanners on 07c88ed, 2026-12-31: gitleaks 0 findings, pip-audit
+  8 distinct advisories, bandit 5 findings.
+- **Explain it back (questions only):**
+  1. Why is pinning an action to a commit SHA safer than pinning it to a tag such as `v7`?
+  2. What could a compromised action do with a write token that it cannot do with `contents: read`?
+  3. Why must a scanner that crashes be reported differently from a scanner that finds nothing?
+  4. To answer later: how many of F-01..F-08 do the static tools catch, and why?
+- **My answers (written by me, no AI):**
+  1.
+  2.
+  3.
+  4.
+- **Open items:** F-03, F-06, F-07 and F-08 are not defined in the repo yet, and F-05 has no `# VULN` tag, so
+  question 4 cannot be fully answered. `requirements.txt` is unpinned. SHA and version lookups needed network
+  access to GitHub and PyPI.

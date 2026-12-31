@@ -79,7 +79,8 @@ jobs:
           # pip-audit exits 1 both for findings and for errors, so check for a valid report instead.
           pip-audit -r requirements.txt --format json --output pip-audit.json || true
           if jq -e '.dependencies | length > 0' pip-audit.json > /dev/null; then
-            echo "pip-audit findings: $(jq '[.dependencies[].vulns // [] | length] | add' pip-audit.json)" | tee -a "$GITHUB_STEP_SUMMARY"
+            # The report can list one advisory twice, so count distinct package + ID pairs.
+            echo "pip-audit findings: $(jq '[.dependencies[] | .name as $n | .vulns // [] | .[] | $n + " " + .id] | unique | length' pip-audit.json)" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "::warning::pip-audit did not complete; this is not a clean result"
           fi

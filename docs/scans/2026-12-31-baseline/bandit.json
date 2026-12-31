@@ -1,0 +1,47 @@
+[
+  {
+    "filename": "app/agent/agent.py",
+    "line_number": 49,
+    "test_id": "B110",
+    "test_name": "try_except_pass",
+    "issue_severity": "LOW",
+    "issue_confidence": "HIGH",
+    "issue_text": "Try, Except, Pass detected."
+  },
+  {
+    "filename": "app/chat/chatbot.py",
+    "line_number": 39,
+    "test_id": "B113",
+    "test_name": "request_without_timeout",
+    "issue_severity": "MEDIUM",
+    "issue_confidence": "LOW",
+    "issue_text": "Call to requests without timeout"
+  },
+  {
+    "filename": "app/rag/rag_query.py",
+    "line_number": 38,
+    "test_id": "B113",
+    "test_name": "request_without_timeout",
+    "issue_severity": "MEDIUM",
+    "issue_confidence": "LOW",
+    "issue_text": "Call to requests without timeout"
+  },
+  {
+    "filename": "app/rag/rag_query.py",
+    "line_number": 101,
+    "test_id": "B113",
+    "test_name": "request_without_timeout",
+    "issue_severity": "MEDIUM",
+    "issue_confidence": "LOW",
+    "issue_text": "Call to requests without timeout"
+  },
+  {
+    "filename": "app/rag/rag_setup.py",
+    "line_number": 47,
+    "test_id": "B113",
+    "test_name": "request_without_timeout",
+    "issue_severity": "MEDIUM",
+    "issue_confidence": "LOW",
+    "issue_text": "Call to requests without timeout"
+  }
+]
