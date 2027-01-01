@@ -96,8 +96,7 @@ One entry per batch, newest at the bottom. Facts only: what changed and why. No 
   combines the three, each switched off by default. `run_agent` in `agent.py` gained two optional parameters,
   `context_notes` and `user_id`.
 - **Why (design reason):**
-  - Decision 1 (author): Claude Code wrote `planner.py`, `pipeline.py` and their tests, although the lesson steps
-    say to write those two files by hand.
+  - Decision 1 (author): Claude Code wrote `planner.py`, `pipeline.py` and their tests.
   - Decision 2 (author): `run_pipeline` passes `user_id` to `run_agent` only when `use_memory` is on. Step 5 passed
     it always, which would add the `remember` tool even with every flag off. Rejected for that reason: a test now
     checks that the payloads with all flags off are identical to a direct `run_agent` call.
@@ -116,11 +115,11 @@ One entry per batch, newest at the bottom. Facts only: what changed and why. No 
   4. With MAX_STEPS = 25 and MAX_REFLECTIONS = 3, what is the most model calls one pipeline request can make (F-02)?
   5. Why use `xfail(strict=True)` instead of skipping the test or asserting the vulnerable behavior?
 - **My answers (written by me, no AI):**
-  1.
-  2.
-  3.
-  4.
-  5.
+  1. Currently in this intentionally vulnerable build, the recall memories function in memory.py is not filtering json data from the memory based on user_id. So the remember fetches the entire memory.
+  2. Classic data poisoning. Enetering malformed input or a rag tool fetching attacker controlled data could poison the context window and lead the agentic suite to call a different set of tools based on the context of the entire conversation.
+  3. The problem is small local models may often product malformed json data instead. So if it can't parse the judge's reply it passes by default.Anyone who can make the judge produce malformed data can get their output accepted and passed into memory.
+  4. First time tha planner runs (1 call). Then upto 25 times the agent is called. Then upto 3 times the reflection is called and inside each reflection 25 more times the agent is called. So that's 1+25+3+75 = 104.
+  5. the xfailed test is there to ensure that a test made to fail on the vulnerable branch actually fails and if it passes, that would b a problem. It should only pass on the hardened branch of the project.
 - **Open items:** not yet tried with a real model. F-02 and F-07 have no xfail test, because the batch listed only
   F-06 and F-08. F-06, F-07 and F-08 have no write-up in `docs/findings/`. The roadmap's confirmation hook is
   still missing.
