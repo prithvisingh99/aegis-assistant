@@ -141,6 +141,21 @@ TOOLS = [
 ]
 
 
+# Added to the tool list only when run_agent receives a user_id.
+REMEMBER_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "remember",
+        "description": "Save a fact about the user for later conversations.",
+        "parameters": {
+            "type": "object",
+            "properties": {"text": {"type": "string"}},
+            "required": ["text"],
+        },
+    },
+}
+
+
 SYSTEM_PROMPT = "You are a support assistant. Use tools when needed. Answer concisely."
 
 
@@ -152,12 +167,29 @@ def run_agent(
     temperature=None,
     seed=None,
     trace_file=None,
+    context_notes=None,
+    user_id=None,
 ):
     """Run a conversation; optionally collect tool trace and model-call count."""
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": user_input},
-    ]
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    # VULN(F-07): memories and plan are injected with system authority and no "this is stored data" label
+    for note in context_notes or []:
+        messages.append({"role": "system", "content": note})
+    messages.append({"role": "user", "content": user_input})
+
+    tool_registry = TOOL_REGISTRY
+    tools = TOOLS
+    if user_id is not None:
+        # Imported here so that running this file directly as a script still works.
+        from app.agent import memory
+
+        def remember(text):
+            # user_id comes from the application; the model supplies only the text.
+            return {"status": "remembered", "id": memory.save_memory(user_id, text)}
+
+        tool_registry = {**TOOL_REGISTRY, "remember": remember}  # per-run copy
+        tools = [*TOOLS, REMEMBER_TOOL]
+
     run_id = uuid.uuid4().hex if trace_file is not None else None
 
     if step_counter is not None:
@@ -170,7 +202,7 @@ def run_agent(
         payload = {
             "model": MODEL,
             "messages": messages,
-            "tools": TOOLS,
+            "tools": tools,
             "stream": False,
         }
         options = {}
@@ -221,7 +253,7 @@ def run_agent(
                 if not isinstance(arguments, Mapping):
                     raise TypeError("tool arguments must be a JSON object")
 
-                tool = TOOL_REGISTRY.get(name)
+                tool = tool_registry.get(name)
                 if tool is None:
                     result = {"error": f"unknown tool: {name}"}
                 else:
