@@ -76,10 +76,10 @@ One entry per batch, newest at the bottom. Facts only: what changed and why. No 
   3. Why must a scanner that crashes be reported differently from a scanner that finds nothing?
   4. To answer later: how many of F-01..F-08 do the static tools catch, and why?
 - **My answers (written by me, no AI):**
-  1.
-  2.
-  3.
-  4.
+  1. a SHA is the hash of the code at that point when the action ran. So it is trustable and can't be tampered with or moved. Whereas a tag can be pointed to some other code and any other contributers might get different code sets for the same tag when pulled.
+  2. Write token allows more access as it allows to make changes instead of just reading data and scanning it for secrets or looking for existing dependency vulnerabilities.
+  3. A scanner that crashes shows warning that something went wrong during the execution. This configuration isnecessary so that the scanner just doesn't straight up say that no findings were found. No info is better than wrong info.
+  4. 
 - **Open items:** F-03, F-06, F-07 and F-08 are not defined in the repo yet, and F-05 has no `# VULN` tag, so
   question 4 cannot be fully answered. `requirements.txt` is unpinned. SHA and version lookups needed network
   access to GitHub and PyPI.
