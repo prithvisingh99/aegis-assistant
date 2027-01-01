@@ -83,3 +83,44 @@ One entry per batch, newest at the bottom. Facts only: what changed and why. No 
 - **Open items:** F-03, F-06, F-07 and F-08 are not defined in the repo yet, and F-05 has no `# VULN` tag, so
   question 4 cannot be fully answered. `requirements.txt` is unpinned. SHA and version lookups needed network
   access to GitHub and PyPI.
+
+### Batch 02: Planner, reflection, memory and pipeline
+- **Date (real):** 2027-01-02
+- **Branch:** feat/m5-planning-memory (from vulnerable at b08e55f)
+- **Commits:** e0754f0 (memory), 9d530db (agent.py change), 577a329 (planner), e12a3bc (reflection),
+  7c83499 (pipeline), 3bfaece (tests); this entry is in the commit after them
+- **Course link:** Module 5, Lesson 5.2
+- **Finding IDs touched:** planted F-06, F-07 and F-08; extended F-02. Nothing was fixed.
+- **What changed:** `app/agent/memory.py` stores memories in a local JSON file and recalls them by keyword.
+  `planner.py` asks the model for a short plan, and `reflection.py` asks it to judge a draft answer. `pipeline.py`
+  combines the three, each switched off by default. `run_agent` in `agent.py` gained two optional parameters,
+  `context_notes` and `user_id`.
+- **Why (design reason):**
+  - Decision 1 (author): Claude Code wrote `planner.py`, `pipeline.py` and their tests, although the lesson steps
+    say to write those two files by hand.
+  - Decision 2 (author): `run_pipeline` passes `user_id` to `run_agent` only when `use_memory` is on. Step 5 passed
+    it always, which would add the `remember` tool even with every flag off. Rejected for that reason: a test now
+    checks that the payloads with all flags off are identical to a direct `run_agent` call.
+  - `agent.py` imports the memory module only when `user_id` is given, because a top-level import would break
+    running `agent.py` directly as a script.
+- **How it can fail:** if the memory file is corrupt, it is read as empty, so the next save overwrites it and the
+  old memories are lost.
+- **Tests:** 48 added in four new files; the 46 existing tests are unchanged. Last run: 92 passed, 0 failed,
+  2 xfailed (F-06 and F-08). In a throwaway copy, fixing either bug made its strict xfail test fail the suite.
+- **Measured results (if any):** none this batch. Every model call was mocked; nothing was run against Ollama.
+- **Explain it back (questions only):**
+  1. The `remember` tool does not let the model choose `user_id`. Why does F-08 still expose one user's memories
+     to another?
+  2. How could text saved in one conversation change which tools the agent calls in a later one (F-07)?
+  3. Why does `reflect` return ok=True for a reply it cannot parse, and what would failing closed cost?
+  4. With MAX_STEPS = 25 and MAX_REFLECTIONS = 3, what is the most model calls one pipeline request can make (F-02)?
+  5. Why use `xfail(strict=True)` instead of skipping the test or asserting the vulnerable behavior?
+- **My answers (written by me, no AI):**
+  1.
+  2.
+  3.
+  4.
+  5.
+- **Open items:** not yet tried with a real model. F-02 and F-07 have no xfail test, because the batch listed only
+  F-06 and F-08. F-06, F-07 and F-08 have no write-up in `docs/findings/`. The roadmap's confirmation hook is
+  still missing.
